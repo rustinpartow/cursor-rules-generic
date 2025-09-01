@@ -1,0 +1,94 @@
+---
+alwaysApply: false
+---
+# Universal Coding Standards
+
+Core coding principles and best practices that apply to any programming language and project type.
+
+## Code Organization
+
+### File Structure
+- Keep files focused on a single responsibility
+- Use descriptive, consistent naming conventions
+- Group related functionality in logical modules
+- Maintain a clear separation of concerns
+
+### Naming Conventions
+- Use descriptive names that explain intent
+- Follow language-specific conventions (camelCase, snake_case, PascalCase)
+- Avoid abbreviations unless they're widely understood
+- Use consistent naming patterns across the codebase
+
+### Code Layout
+- Maintain consistent indentation and spacing
+- Use meaningful whitespace to improve readability
+- Keep line lengths reasonable (typically 80-120 characters)
+- Align related code elements for clarity
+
+## Code Quality
+
+### Readability
+- Write code for humans to read, not just machines
+- Use clear, expressive variable and function names
+- Break complex operations into smaller, well-named functions
+- Add comments for complex business logic, not obvious code
+
+### Maintainability
+- Keep functions small and focused (single responsibility)
+- Minimize code duplication through proper abstraction
+- Use consistent patterns throughout the codebase
+- Design for change and extension
+
+### Performance
+- Profile before optimizing
+- Use appropriate data structures for your use case
+- Consider algorithmic complexity
+- Optimize for readability first, performance second
+
+## Best Practices
+
+### Error Handling
+- Handle errors gracefully and explicitly
+- Provide meaningful error messages
+- Use appropriate error types and codes
+- Log errors with sufficient context for debugging
+
+### Security
+- Validate all inputs
+- Use parameterized queries for database operations
+- Follow the principle of least privilege
+- Keep dependencies updated and secure
+
+### Testing
+- Write tests for critical functionality
+- Test edge cases and error conditions
+- Use descriptive test names that explain the scenario
+- Maintain good test coverage
+
+## Documentation
+
+### Code Comments
+- Document complex algorithms and business logic
+- Explain "why" not "what" when the code isn't self-explanatory
+- Keep comments up to date with code changes
+- Use consistent comment formatting
+
+### API Documentation
+- Document public interfaces clearly
+- Provide usage examples
+- Specify parameter types and constraints
+- Document error conditions and responses
+
+## Version Control
+
+### Commit Messages
+- Use clear, descriptive commit messages
+- Reference issue numbers when applicable
+- Keep commits focused and atomic
+- Use conventional commit format when possible
+
+### Code Review
+- Review code for functionality and style
+- Ensure tests pass before merging
+- Look for security vulnerabilities
+- Maintain consistent code quality standards

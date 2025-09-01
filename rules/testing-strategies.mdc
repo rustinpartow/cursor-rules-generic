@@ -1,0 +1,33 @@
+---
+alwaysApply: false
+---
+# Testing Strategies and Best Practices
+
+Comprehensive testing guidelines for ensuring code quality and reliability.
+
+## Testing Philosophy
+- Write tests before implementing features (TDD)
+- Test both success and failure scenarios
+- Keep tests independent and isolated
+- Use descriptive test names
+
+## Test Organization
+```
+tests/
+├── unit/                   # Unit tests
+├── integration/            # Integration tests
+├── fixtures/               # Test data and mocks
+└── helpers/                # Test utilities
+```
+
+## Testing Best Practices
+- Test one thing at a time
+- Use Arrange-Act-Assert pattern
+- Mock external dependencies
+- Test edge cases and error conditions
+
+## Common Frameworks
+- **Python**: pytest, unittest
+- **JavaScript**: Jest, Mocha, Vitest
+- **Java**: JUnit, TestNG
+- **C#**: NUnit, xUnit

@@ -1,0 +1,39 @@
+---
+alwaysApply: false
+---
+# Python Coding Standards
+
+Python-specific coding standards and best practices for building robust, maintainable applications.
+
+## Python Version and Environment
+- Use Python 3.11+ for new projects
+- Use virtual environments for dependency isolation
+- Document Python version compatibility
+
+## Project Structure
+```
+project/
+├── app/                   # Application code
+├── tests/                 # Test files
+├── config.py             # Configuration management
+├── main.py               # Application entry point
+└── requirements.txt       # Dependencies
+```
+
+## Code Style
+- Follow PEP 8 style guidelines
+- Use 4 spaces for indentation
+- Use meaningful variable and function names
+- Add comprehensive docstrings
+
+## Dependencies
+- **FastAPI**: For API endpoints
+- **Pydantic**: Data validation
+- **Loguru**: Advanced logging
+- **Pytest**: Testing framework
+
+## Testing
+- Write tests for critical functionality
+- Use pytest fixtures for test setup
+- Test both success and failure scenarios
+- Maintain good test coverage

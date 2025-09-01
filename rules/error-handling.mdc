@@ -1,0 +1,30 @@
+---
+alwaysApply: false
+---
+# Error Handling and Logging Standards
+
+Guidelines for implementing robust error handling across applications.
+
+## Error Handling Principles
+- Fail fast, fail safe
+- Provide clear error messages
+- Gracefully degrade when possible
+- Never let errors crash silently
+
+## Error Types
+- Input validation errors
+- Business logic errors
+- System errors
+- Security errors
+
+## Logging Standards
+- Use structured logging when possible
+- Include relevant context
+- Don't log sensitive information
+- Use appropriate log levels
+
+## Best Practices
+- Handle errors gracefully and explicitly
+- Provide meaningful error messages
+- Use appropriate error types and codes
+- Log errors with sufficient context
