@@ -1,0 +1,462 @@
+---
+alwaysApply: false
+---
+# Flaker Backend Development Patterns
+
+Specific patterns and techniques from the Flaker backend project that can be applied to similar applications.
+
+## Background Task Implementation
+
+### Task Specification Requirements
+When implementing background tasks, ALWAYS specify:
+
+```python
+async def background_task_example():
+    """
+    Task Implementation Specification:
+    
+    1. Task Behavior:
+       - Runs continuously: YES/NO
+       - How to stop: Signal handler, database flag, etc.
+       - Cleanup on stop: Close connections, save state, etc.
+       - What to do if it fails: Retry logic, fallback behavior
+    
+    2. Mocking Strategy:
+       - How to mock for unit tests
+       - Prefer method-level mocking over instance injection
+       - Understand framework object lifecycles before mocking
+    
+    3. State Management:
+       - How state is shared between tasks
+       - What happens to state when tasks end
+       - How to recover from task failures
+    """
+    
+    # Implementation with proper lifecycle management
+    try:
+        while not should_stop():
+            await process_batch()
+            await asyncio.sleep(1)
+    except Exception as e:
+        logger.error(f"Task failed: {e}")
+        await cleanup_state()
+        raise
+    finally:
+        await cleanup_resources()
+```
+
+## Testing Framework Behavior
+
+### Understanding Object Lifecycles
+```python
+# When testing framework behavior, prefer mocking at the method level
+# over instance injection if the framework creates new instances internally
+
+class TestFrameworkLifecycle:
+    """Test framework object lifecycle management."""
+    
+    def test_background_task_behavior(self):
+        """Test background task behavior, not implementation."""
+        
+        # Don't assume object injection will work
+        # Framework may create new instances internally
+        
+        # Instead, mock at the method level
+        with patch('app.services.background_task.BackgroundTask.start') as mock_start:
+            # Test the behavior, not the implementation
+            result = self.app.post("/start-task")
+            assert result.status_code == 200
+            mock_start.assert_called_once()
+    
+    def test_object_state_changes(self):
+        """Test object state changes with detailed logging."""
+        
+        # Add detailed logging when debugging test failures
+        logger.info(f"Test object ID: {id(self.test_object)}")
+        logger.info(f"Initial state: {self.test_object.state}")
+        
+        # Perform action
+        self.test_object.perform_action()
+        
+        logger.info(f"Final state: {self.test_object.state}")
+        
+        # Verify behavior, not implementation details
+        assert self.test_object.state == "expected_state"
+```
+
+### Test Mocking Strategies
+```python
+# Choose mocking strategies that intercept at the most stable API boundary
+# Prefer patching fundamental methods over complex object injection
+
+def test_with_simple_mocking():
+    """Use simpler mocking solutions that are easier to understand."""
+    
+    # Simple approach: patch the method directly
+    with patch('app.services.user_service.UserService.create_user') as mock_create:
+        mock_create.return_value = User(id="123", name="Test")
+        
+        result = user_controller.create_user({"name": "Test"})
+        assert result.id == "123"
+    
+    # Avoid complex object injection that's hard to maintain
+    # Don't do this:
+    # mock_service = Mock()
+    # inject_mock_service(mock_service)
+```
+
+## Command Line and Process Management
+
+### Terminal Command Best Practices
+```python
+# ALWAYS run command line tasks in foreground
+# Don't run sudo commands (you don't have access)
+
+import subprocess
+import logging
+from pathlib import Path
+
+def run_command_silently(command: str, cwd: str = None) -> tuple[int, str, str]:
+    """Run command and capture output without noise.
+    
+    Returns:
+        Tuple of (return_code, stdout, stderr)
+    """
+    try:
+        result = subprocess.run(
+            command,
+            shell=True,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=300  # 5 minute timeout
+        )
+        return result.returncode, result.stdout, result.stderr
+    except subprocess.TimeoutExpired:
+        logging.error(f"Command timed out: {command}")
+        return -1, "", "Command timed out"
+    except Exception as e:
+        logging.error(f"Command failed: {command}, Error: {e}")
+        return -1, "", str(e)
+
+# Usage: Always check return codes
+return_code, stdout, stderr = run_command_silently("python -m pytest tests/")
+if return_code == 0:
+    logging.info("Tests passed successfully")
+else:
+    logging.error(f"Tests failed: {stderr}")
+```
+
+### Server Management
+```python
+# Kill processes before starting new ones on same port
+def kill_process_on_port(port: int) -> bool:
+    """Kill any process running on the specified port."""
+    try:
+        # Find process using the port
+        result = subprocess.run(
+            f"lsof -ti:{port}",
+            shell=True,
+            capture_output=True,
+            text=True
+        )
+        
+        if result.stdout.strip():
+            pid = result.stdout.strip()
+            # Kill the process
+            subprocess.run(f"kill -9 {pid}", shell=True, check=True)
+            logging.info(f"Killed process {pid} on port {port}")
+            return True
+        return False
+    except Exception as e:
+        logging.error(f"Failed to kill process on port {port}: {e}")
+        return False
+
+# Always kill before starting
+kill_process_on_port(8000)
+# Now start your server
+start_server()
+```
+
+## Logging to Text Files
+
+### File-Based Logging
+```python
+# Log to text files for debugging and analysis
+from loguru import logger
+from pathlib import Path
+
+def setup_file_logging(log_file: str = "server.log"):
+    """Setup logging to text files."""
+    
+    log_path = Path(log_file)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    # Add file handler with rotation
+    logger.add(
+        log_file,
+        rotation="1 day",
+        retention="30 days",
+        compression="zip",
+        format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
+        level="DEBUG",
+        serialize=False  # Plain text for readability
+    )
+    
+    # Add error-only file
+    error_log = log_path.parent / f"{log_path.stem}_errors.log"
+    logger.add(
+        error_log,
+        rotation="1 day",
+        retention="7 days",
+        level="ERROR",
+        format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}"
+    )
+
+# Usage
+setup_file_logging("logs/server.log")
+logger.info("Application started")
+logger.error("This will go to both main log and error log")
+```
+
+### Structured Logging for Analysis
+```python
+# Log structured data for easy parsing and analysis
+import json
+from datetime import datetime
+
+def log_structured_event(event_type: str, data: dict, user_id: str = None):
+    """Log structured event data for analysis."""
+    
+    log_entry = {
+        "timestamp": datetime.utcnow().isoformat(),
+        "event_type": event_type,
+        "data": data,
+        "user_id": user_id,
+        "request_id": get_current_request_id()
+    }
+    
+    # Log as JSON for easy parsing
+    logger.info("Structured event", extra={"structured_data": json.dumps(log_entry)})
+    
+    # Also log human-readable version
+    logger.info(f"Event: {event_type} | User: {user_id} | Data: {data}")
+
+# Usage
+log_structured_event(
+    "user_login",
+    {"ip_address": "192.168.1.1", "user_agent": "Mozilla/5.0..."},
+    user_id="user_123"
+)
+```
+
+## Testing with Known Risk
+
+### Foreground Testing
+```python
+# When running tests with known risk of failure, run in foreground
+# to enable debugging
+
+def test_risky_operation():
+    """Test operation that might fail."""
+    
+    # Run in foreground for debugging
+    logger.info("Starting risky test operation")
+    
+    try:
+        result = risky_operation()
+        assert result is not None
+        logger.info("Risky operation succeeded")
+    except Exception as e:
+        logger.error(f"Risky operation failed: {e}")
+        # Add detailed logging for debugging
+        logger.error(f"Exception type: {type(e).__name__}")
+        logger.error(f"Exception args: {e.args}")
+        raise
+    finally:
+        logger.info("Risky test operation completed")
+```
+
+### Debug Logging in Tests
+```python
+# Add detailed logging when debugging test failures
+def test_with_debug_logging():
+    """Test with comprehensive debug logging."""
+    
+    # Log object IDs and state changes
+    logger.info(f"Test object ID: {id(self.test_object)}")
+    logger.info(f"Initial state: {self.test_object.state}")
+    
+    # Perform action
+    self.test_object.perform_action()
+    
+    logger.info(f"Final state: {self.test_object.state}")
+    logger.info(f"State changes: {self.test_object.state_history}")
+    
+    # Verify behavior
+    assert self.test_object.state == "expected_state"
+```
+
+## Framework Object Lifecycle Management
+
+### Understanding Framework Internals
+```python
+# Before implementing test mocks, understand how the framework manages object lifecycles
+# This is especially important for core features like background tasks
+
+class FrameworkLifecycleTest:
+    """Test framework object lifecycle management."""
+    
+    def test_background_task_creation(self):
+        """Test that framework creates new instances internally."""
+        
+        # Don't assume dependency injection will work
+        # Framework may create new instances internally
+        
+        # Instead, mock at the method level
+        with patch('app.services.background_task.BackgroundTask.start') as mock_start:
+            # Test the behavior, not the implementation
+            result = self.app.post("/start-task")
+            assert result.status_code == 200
+            mock_start.assert_called_once()
+    
+    def test_object_persistence(self):
+        """Test object persistence across requests."""
+        
+        # Create object
+        obj = self.create_test_object()
+        obj_id = id(obj)
+        
+        # Make request that should modify object
+        response = self.app.post(f"/modify/{obj.id}")
+        assert response.status_code == 200
+        
+        # Check if object was actually modified
+        # Don't assume the same instance is used
+        modified_obj = self.get_test_object(obj.id)
+        assert modified_obj.state == "modified"
+```
+
+## Error Recovery and State Management
+
+### State Recovery Patterns
+```python
+# For stateful operations, clarify state management
+
+class StatefulOperation:
+    """Example of stateful operation with clear state management."""
+    
+    def __init__(self):
+        self.state = "initialized"
+        self.data = {}
+    
+    async def start_operation(self):
+        """Start a long-running operation."""
+        self.state = "running"
+        self.start_time = time.time()
+        
+        try:
+            await self.perform_work()
+            self.state = "completed"
+        except Exception as e:
+            self.state = "failed"
+            self.error = str(e)
+            raise
+        finally:
+            self.end_time = time.time()
+    
+    def get_state_summary(self):
+        """Get current state summary."""
+        return {
+            "state": self.state,
+            "start_time": getattr(self, 'start_time', None),
+            "end_time": getattr(self, 'end_time', None),
+            "error": getattr(self, 'error', None)
+        }
+    
+    async def recover_from_failure(self):
+        """Recover from failure state."""
+        if self.state == "failed":
+            logger.info("Attempting to recover from failure")
+            self.state = "recovering"
+            
+            try:
+                await self.cleanup_failed_state()
+                self.state = "initialized"
+                logger.info("Recovery successful")
+            except Exception as e:
+                self.state = "unrecoverable"
+                logger.error(f"Recovery failed: {e}")
+                raise
+```
+
+## Performance Monitoring
+
+### Task Performance Tracking
+```python
+# Monitor background task performance
+import time
+from functools import wraps
+
+def track_task_performance(task_name: str):
+    """Decorator to track task performance."""
+    def decorator(func):
+        @wraps(func)
+        async def wrapper(*args, **kwargs):
+            start_time = time.time()
+            start_memory = get_memory_usage()
+            
+            try:
+                result = await func(*args, **kwargs)
+                duration = time.time() - start_time
+                end_memory = get_memory_usage()
+                
+                logger.info(f"Task {task_name} completed successfully", extra={
+                    "duration_seconds": duration,
+                    "memory_delta_mb": end_memory - start_memory,
+                    "task_name": task_name
+                })
+                
+                return result
+            except Exception as e:
+                duration = time.time() - start_time
+                logger.error(f"Task {task_name} failed", extra={
+                    "duration_seconds": duration,
+                    "error": str(e),
+                    "task_name": task_name
+                })
+                raise
+        return wrapper
+    return decorator
+
+# Usage
+@track_task_performance("data_processing")
+async def process_data_batch(batch_data):
+    # Process data
+    pass
+```
+
+## Best Practices Summary
+
+### Always Do This
+1. **Specify task behavior** when implementing background tasks
+2. **Run commands in foreground** for debugging
+3. **Kill processes** before starting new ones on same port
+4. **Log to text files** for analysis
+5. **Test framework behavior** before implementing mocks
+6. **Add debug logging** when tests fail
+7. **Understand object lifecycles** in your framework
+
+### Never Do This
+1. **Don't run sudo commands** (you don't have access)
+2. **Don't assume dependency injection** will work in tests
+3. **Don't overstate confidence** in root-causing issues
+4. **Don't skip testing** operations with known risks
+5. **Don't ignore framework internals** when testing
+
+### Testing Philosophy
+- **Test behavior, not implementation**
+- **Use simple mocking strategies**
+- **Add detailed logging for debugging**
+- **Understand framework object lifecycles**
+- **Prefer method-level mocking over instance injection**

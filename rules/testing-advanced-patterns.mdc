@@ -1,0 +1,419 @@
+---
+alwaysApply: false
+---
+# Advanced Testing Patterns and Debugging
+
+Advanced testing techniques and debugging strategies for complex applications.
+
+## Testing Framework Behavior
+
+### Understanding Object Lifecycles
+```python
+# Before implementing test mocks, understand how the framework manages object lifecycles
+# This is especially important for core features like background tasks
+
+class TestFrameworkLifecycle:
+    """Test framework object lifecycle management."""
+    
+    def test_background_task_creation(self):
+        """Test that framework creates new instances internally."""
+        
+        # Don't assume dependency injection will work
+        # Framework may create new instances internally
+        
+        # Instead, mock at the method level
+        with patch('app.services.background_task.BackgroundTask.start') as mock_start:
+            # Test the behavior, not the implementation
+            result = self.app.post("/start-task")
+            assert result.status_code == 200
+            mock_start.assert_called_once()
+    
+    def test_object_state_persistence(self):
+        """Test object state changes with detailed logging."""
+        
+        # Add detailed logging when debugging test failures
+        logger.info(f"Test object ID: {id(self.test_object)}")
+        logger.info(f"Initial state: {self.test_object.state}")
+        
+        # Perform action
+        self.test_object.perform_action()
+        
+        logger.info(f"Final state: {self.test_object.state}")
+        
+        # Verify behavior, not implementation details
+        assert self.test_object.state == "expected_state"
+```
+
+### Mocking Strategy Selection
+```python
+# Choose mocking strategies that intercept at the most stable API boundary
+# Prefer patching fundamental methods over complex object injection
+
+def test_with_simple_mocking():
+    """Use simpler mocking solutions that are easier to understand."""
+    
+    # Simple approach: patch the method directly
+    with patch('app.services.user_service.UserService.create_user') as mock_create:
+        mock_create.return_value = User(id="123", name="Test")
+        
+        result = user_controller.create_user({"name": "Test"})
+        assert result.id == "123"
+    
+    # Avoid complex object injection that's hard to maintain
+    # Don't do this:
+    # mock_service = Mock()
+    # inject_mock_service(mock_service)
+```
+
+## Debugging Test Failures
+
+### Detailed Logging for Debugging
+```python
+# Add detailed logging when debugging test failures
+# Especially object IDs and state changes
+
+def test_with_debug_logging():
+    """Test with comprehensive debug logging."""
+    
+    # Log object IDs and state changes
+    logger.info(f"Test object ID: {id(self.test_object)}")
+    logger.info(f"Initial state: {self.test_object.state}")
+    
+    # Perform action
+    self.test_object.perform_action()
+    
+    logger.info(f"Final state: {self.test_object.state}")
+    logger.info(f"State changes: {self.test_object.state_history}")
+    
+    # Verify behavior
+    assert self.test_object.state == "expected_state"
+```
+
+### Object State Tracking
+```python
+# Track object state changes throughout test execution
+class StateTracker:
+    """Track object state changes for debugging."""
+    
+    def __init__(self, obj, name="object"):
+        self.obj = obj
+        self.name = name
+        self.state_history = []
+        self.track_state("initialized")
+    
+    def track_state(self, state_name: str, **kwargs):
+        """Track a state change."""
+        state_info = {
+            "timestamp": time.time(),
+            "state": state_name,
+            "object_id": id(self.obj),
+            "details": kwargs
+        }
+        self.state_history.append(state_info)
+        logger.info(f"{self.name} state: {state_name}", extra=state_info)
+    
+    def get_state_summary(self):
+        """Get summary of all state changes."""
+        return {
+            "name": self.name,
+            "object_id": id(self.obj),
+            "state_history": self.state_history
+        }
+
+# Usage in tests
+def test_object_lifecycle():
+    obj = TestObject()
+    tracker = StateTracker(obj, "TestObject")
+    
+    tracker.track_state("created")
+    obj.initialize()
+    tracker.track_state("initialized")
+    
+    obj.process()
+    tracker.track_state("processed")
+    
+    # Check state history
+    summary = tracker.get_state_summary()
+    assert len(summary["state_history"]) == 4
+```
+
+## Testing Background Tasks
+
+### Background Task Testing
+```python
+# Test background tasks in isolation
+import pytest
+from unittest.mock import AsyncMock, patch
+
+@pytest.mark.asyncio
+async def test_background_task_lifecycle():
+    """Test background task lifecycle management."""
+    
+    # Mock dependencies
+    mock_processor = AsyncMock()
+    mock_cleanup = AsyncMock()
+    
+    with patch('app.services.processor', mock_processor), \
+         patch('app.services.cleanup', mock_cleanup):
+        
+        # Test normal operation
+        task = BackgroundTask(processor=mock_processor, cleanup=mock_cleanup)
+        await task.start()
+        
+        # Verify task started
+        assert task.is_running()
+        
+        # Test graceful shutdown
+        await task.stop()
+        assert not task.is_running()
+        
+        # Verify cleanup was called
+        mock_cleanup.assert_called_once()
+```
+
+### Task State Testing
+```python
+# Test task state transitions
+def test_task_state_transitions():
+    """Test background task state transitions."""
+    
+    task = BackgroundTask()
+    
+    # Initial state
+    assert task.state == "idle"
+    
+    # Start task
+    task.start()
+    assert task.state == "running"
+    
+    # Stop task
+    task.stop()
+    assert task.state == "stopped"
+    
+    # Restart task
+    task.start()
+    assert task.state == "running"
+```
+
+## Testing with Known Risks
+
+### Foreground Testing for Debugging
+```python
+# When running tests with known risk of failure, run in foreground
+# to enable debugging
+
+def test_risky_operation():
+    """Test operation that might fail."""
+    
+    # Run in foreground for debugging
+    logger.info("Starting risky test operation")
+    
+    try:
+        result = risky_operation()
+        assert result is not None
+        logger.info("Risky operation succeeded")
+    except Exception as e:
+        logger.error(f"Risky operation failed: {e}")
+        # Add detailed logging for debugging
+        logger.error(f"Exception type: {type(e).__name__}")
+        logger.error(f"Exception args: {e.args}")
+        raise
+    finally:
+        logger.info("Risky test operation completed")
+```
+
+### Error Condition Testing
+```python
+# Test error conditions and recovery
+def test_error_recovery():
+    """Test error handling and recovery."""
+    
+    # Test normal operation
+    result = normal_operation()
+    assert result is not None
+    
+    # Test error condition
+    with patch('app.services.external_service.call') as mock_call:
+        mock_call.side_effect = ConnectionError("Connection failed")
+        
+        # Should handle error gracefully
+        result = operation_with_error_handling()
+        assert result is not None
+        assert result.status == "degraded"
+```
+
+## Framework-Specific Testing
+
+### FastAPI Testing Patterns
+```python
+# FastAPI-specific testing patterns
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
+
+def test_api_endpoint():
+    """Test FastAPI endpoint."""
+    
+    # Test successful request
+    response = client.post("/users", json={"name": "Test User"})
+    assert response.status_code == 201
+    
+    user_data = response.json()
+    assert user_data["name"] == "Test User"
+    assert "id" in user_data
+    
+    # Test validation error
+    response = client.post("/users", json={"invalid": "data"})
+    assert response.status_code == 422
+    
+    # Test error response format
+    error_data = response.json()
+    assert "detail" in error_data
+```
+
+### Database Testing
+```python
+# Database testing patterns
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+@pytest.fixture
+def test_db():
+    """Create test database."""
+    engine = create_engine("sqlite:///:memory:")
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    
+    # Create tables
+    Base.metadata.create_all(bind=engine)
+    
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+        engine.dispose()
+
+def test_database_operation(test_db):
+    """Test database operation with test database."""
+    
+    # Create test data
+    user = User(name="Test User", email="test@example.com")
+    test_db.add(user)
+    test_db.commit()
+    
+    # Test query
+    result = test_db.query(User).filter(User.name == "Test User").first()
+    assert result is not None
+    assert result.email == "test@example.com"
+```
+
+## Performance Testing
+
+### Load Testing
+```python
+# Load testing for background tasks
+import asyncio
+import time
+
+async def test_task_performance():
+    """Test background task performance under load."""
+    
+    start_time = time.time()
+    tasks = []
+    
+    # Create multiple concurrent tasks
+    for i in range(10):
+        task = asyncio.create_task(background_task(i))
+        tasks.append(task)
+    
+    # Wait for all tasks to complete
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    
+    end_time = time.time()
+    duration = end_time - start_time
+    
+    # Check results
+    successful_tasks = [r for r in results if not isinstance(r, Exception)]
+    failed_tasks = [r for r in results if isinstance(r, Exception)]
+    
+    logger.info(f"Performance test completed", extra={
+        "total_tasks": len(tasks),
+        "successful_tasks": len(successful_tasks),
+        "failed_tasks": len(failed_tasks),
+        "duration_seconds": duration,
+        "tasks_per_second": len(tasks) / duration
+    })
+    
+    assert len(successful_tasks) >= 8  # At least 80% success rate
+    assert duration < 30  # Complete within 30 seconds
+```
+
+## Test Data Management
+
+### Test Fixtures
+```python
+# Comprehensive test fixtures
+import pytest
+from typing import Generator
+
+@pytest.fixture
+def sample_user_data() -> dict:
+    """Sample user data for testing."""
+    return {
+        "name": "Test User",
+        "email": "test@example.com",
+        "age": 30,
+        "active": True
+    }
+
+@pytest.fixture
+def sample_users(sample_user_data) -> Generator[list, None, None]:
+    """Create sample users for testing."""
+    users = []
+    
+    # Create multiple users
+    for i in range(5):
+        user_data = sample_user_data.copy()
+        user_data["name"] = f"User {i}"
+        user_data["email"] = f"user{i}@example.com"
+        users.append(user_data)
+    
+    yield users
+    
+    # Cleanup (if needed)
+    logger.info(f"Cleaned up {len(users)} test users")
+
+# Usage
+def test_with_fixtures(sample_users):
+    """Test using fixtures."""
+    assert len(sample_users) == 5
+    assert sample_users[0]["name"] == "User 0"
+```
+
+## Best Practices Summary
+
+### Always Do This
+1. **Understand framework object lifecycles** before implementing mocks
+2. **Add detailed logging** when debugging test failures
+3. **Test behavior, not implementation** details
+4. **Use simple mocking strategies** that are easy to maintain
+5. **Test error conditions** and recovery scenarios
+6. **Run risky tests in foreground** for debugging
+7. **Track object state changes** throughout test execution
+
+### Never Do This
+1. **Don't assume dependency injection** will work in tests
+2. **Don't test implementation details** that may change
+3. **Don't use complex mocking** when simple approaches work
+4. **Don't ignore framework internals** when testing
+5. **Don't skip error condition testing**
+
+### Testing Philosophy
+- **Test behavior, not implementation**
+- **Use simple, maintainable mocking**
+- **Add comprehensive logging for debugging**
+- **Understand your framework's object lifecycle**
+- **Prefer method-level mocking over instance injection**
+- **Make tests resilient to framework changes**

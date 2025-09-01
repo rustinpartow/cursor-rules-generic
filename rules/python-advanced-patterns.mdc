@@ -1,0 +1,560 @@
+---
+alwaysApply: false
+---
+# Python Advanced Development Patterns
+
+Advanced Python patterns and techniques for production-ready applications, based on real-world experience.
+
+## Command Line and Terminal Management
+
+### Run Commands in Foreground
+- **ALWAYS** run command line tasks in foreground
+- Never run sudo commands (you don't have access)
+- Kill processes before starting new ones on same port
+- Run all services/processes in foreground for debugging
+
+### Terminal Command Best Practices
+```python
+# Example: Running commands with proper logging
+import subprocess
+import logging
+from pathlib import Path
+
+def run_command_silently(command: str, cwd: str = None) -> tuple[int, str, str]:
+    """Run command and capture output without noise.
+    
+    Args:
+        command: Command to execute
+        cwd: Working directory for command
+        
+    Returns:
+        Tuple of (return_code, stdout, stderr)
+    """
+    try:
+        result = subprocess.run(
+            command,
+            shell=True,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=300  # 5 minute timeout
+        )
+        return result.returncode, result.stdout, result.stderr
+    except subprocess.TimeoutExpired:
+        logging.error(f"Command timed out: {command}")
+        return -1, "", "Command timed out"
+    except Exception as e:
+        logging.error(f"Command failed: {command}, Error: {e}")
+        return -1, "", str(e)
+
+# Usage example
+return_code, stdout, stderr = run_command_silently("python -m pytest tests/")
+if return_code == 0:
+    logging.info("Tests passed successfully")
+else:
+    logging.error(f"Tests failed: {stderr}")
+```
+
+### Server Management Patterns
+```python
+# Kill processes on specific ports
+def kill_process_on_port(port: int) -> bool:
+    """Kill any process running on the specified port."""
+    try:
+        # Find process using the port
+        result = subprocess.run(
+            f"lsof -ti:{port}",
+            shell=True,
+            capture_output=True,
+            text=True
+        )
+        
+        if result.stdout.strip():
+            pid = result.stdout.strip()
+            # Kill the process
+            subprocess.run(f"kill -9 {pid}", shell=True, check=True)
+            logging.info(f"Killed process {pid} on port {port}")
+            return True
+        return False
+    except Exception as e:
+        logging.error(f"Failed to kill process on port {port}: {e}")
+        return False
+
+# Usage: Always kill before starting
+kill_process_on_port(8000)
+# Now start your server
+start_server()
+```
+
+## Advanced Logging Patterns
+
+### Structured Logging with Loguru
+```python
+# core/logging.py
+from loguru import logger
+import sys
+import json
+from pathlib import Path
+
+# Configure loguru for production use
+def setup_logging(log_level: str = "INFO", log_file: str = None):
+    """Setup comprehensive logging configuration."""
+    
+    # Remove default handler
+    logger.remove()
+    
+    # Console handler with colors
+    logger.add(
+        sys.stderr,
+        format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | "
+               "<level>{level: <8}</level> | "
+               "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
+               "<level>{message}</level>",
+        level=log_level,
+        colorize=True
+    )
+    
+    # File handler with rotation
+    if log_file:
+        log_path = Path(log_file)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        
+        logger.add(
+            log_file,
+            rotation="1 day",
+            retention="30 days",
+            compression="zip",
+            format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
+            level="DEBUG",
+            serialize=True  # JSON format for log aggregation
+        )
+    
+    # Add custom log levels
+    logger.level("TRACE", no=5, color="<white>")
+    logger.level("SUCCESS", no=25, color="<green>")
+
+# Usage
+setup_logging("DEBUG", "logs/app.log")
+logger.success("Application started successfully")
+logger.trace("Detailed trace information")
+```
+
+### Context-Aware Logging
+```python
+# Add context to all log messages
+from contextvars import ContextVar
+from functools import wraps
+
+# Context variables
+request_id = ContextVar('request_id', default=None)
+user_id = ContextVar('user_id', default=None)
+
+def log_with_context(func):
+    """Decorator to add context to all log messages in a function."""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        context = {
+            'function': func.__name__,
+            'request_id': request_id.get(),
+            'user_id': user_id.get()
+        }
+        
+        logger.bind(**context).info(f"Starting {func.__name__}")
+        try:
+            result = func(*args, **kwargs)
+            logger.bind(**context).success(f"Completed {func.__name__}")
+            return result
+        except Exception as e:
+            logger.bind(**context).error(f"Failed {func.__name__}: {e}")
+            raise
+    
+    return wrapper
+
+# Usage
+@log_with_context
+def process_user_data(user_id: str, data: dict):
+    # All log messages in this function will include context
+    logger.info("Processing user data")
+    # ... processing logic
+```
+
+## Background Task Management
+
+### Task Lifecycle Documentation
+```python
+# When implementing background tasks, ALWAYS specify:
+async def long_running_operation():
+    """
+    Background task implementation.
+    
+    Task Behavior:
+    - Runs continuously: YES/NO
+    - Stop mechanism: Signal handler, database flag, etc.
+    - Cleanup on stop: Close connections, save state, etc.
+    - Failure handling: Retry logic, fallback behavior
+    - Mocking strategy: Use dependency injection, mock at method level
+    
+    State Management:
+    - How state is shared between tasks
+    - What happens to state when tasks end
+    - How to recover from task failures
+    """
+    
+    # Implementation with proper lifecycle management
+    try:
+        while not should_stop():
+            await process_batch()
+            await asyncio.sleep(1)
+    except Exception as e:
+        logger.error(f"Task failed: {e}")
+        await cleanup_state()
+        raise
+    finally:
+        await cleanup_resources()
+```
+
+### Task Testing Strategies
+```python
+# Test background tasks in isolation
+import pytest
+from unittest.mock import AsyncMock, patch
+
+@pytest.mark.asyncio
+async def test_background_task_lifecycle():
+    """Test background task lifecycle management."""
+    
+    # Mock dependencies
+    mock_processor = AsyncMock()
+    mock_cleanup = AsyncMock()
+    
+    with patch('app.services.processor', mock_processor), \
+         patch('app.services.cleanup', mock_cleanup):
+        
+        # Test normal operation
+        task = BackgroundTask(processor=mock_processor, cleanup=mock_cleanup)
+        await task.start()
+        
+        # Verify task started
+        assert task.is_running()
+        
+        # Test graceful shutdown
+        await task.stop()
+        assert not task.is_running()
+        
+        # Verify cleanup was called
+        mock_cleanup.assert_called_once()
+```
+
+## Configuration Management
+
+### Environment-Based Configuration
+```python
+# config.py
+from pydantic_settings import BaseSettings
+from typing import Optional
+from pathlib import Path
+
+class Settings(BaseSettings):
+    # Application settings
+    app_name: str = "Flaker Backend"
+    debug: bool = False
+    environment: str = "development"
+    
+    # Database settings
+    database_url: str
+    database_pool_size: int = 20
+    database_max_overflow: int = 30
+    
+    # External services
+    firebase_admin_sdk_path: str
+    firebase_database_url: str
+    
+    # LLM settings
+    llm_model_path: str
+    llm_threads: int = 4
+    llm_context_size: int = 2048
+    
+    # Matchmaking settings
+    match_interval: int = 60
+    match_response_timeout: int = 300
+    
+    # Logging
+    log_level: str = "INFO"
+    log_file: Optional[str] = None
+    
+    class Config:
+        env_file = ".env"
+        case_sensitive = False
+        
+        # Validate critical settings
+        @classmethod
+        def validate_all(cls, values):
+            if not values.get('database_url'):
+                raise ValueError("DATABASE_URL is required")
+            if not values.get('firebase_admin_sdk_path'):
+                raise ValueError("FIREBASE_ADMIN_SDK_PATH is required")
+            return values
+
+# Initialize settings
+settings = Settings()
+
+# Validate at startup
+try:
+    # Test database connection
+    test_database_connection(settings.database_url)
+    logger.success("Database connection validated")
+except Exception as e:
+    logger.error(f"Database validation failed: {e}")
+    raise
+```
+
+## Performance and Monitoring
+
+### Performance Monitoring
+```python
+# core/monitoring.py
+import time
+from functools import wraps
+from prometheus_client import Histogram, Counter, Gauge
+
+# Metrics
+request_duration = Histogram('request_duration_seconds', 'Request duration')
+request_count = Counter('request_total', 'Total requests')
+active_connections = Gauge('active_connections', 'Active database connections')
+
+def monitor_performance(operation_name: str):
+    """Decorator to monitor function performance."""
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            start_time = time.time()
+            try:
+                result = func(*args, **kwargs)
+                duration = time.time() - start_time
+                request_duration.labels(operation=operation_name).observe(duration)
+                request_count.labels(operation=operation_name).inc()
+                return result
+            except Exception as e:
+                request_count.labels(operation=operation_name, error="true").inc()
+                raise
+        return wrapper
+    return decorator
+
+# Usage
+@monitor_performance("user_creation")
+def create_user(user_data: dict):
+    # Function implementation
+    pass
+```
+
+### Health Checks
+```python
+# api/health.py
+from fastapi import APIRouter, HTTPException
+from app.core.monitoring import get_system_health
+
+router = APIRouter()
+
+@router.get("/health")
+async def health_check():
+    """Comprehensive health check endpoint."""
+    health_status = await get_system_health()
+    
+    if health_status.is_healthy:
+        return {
+            "status": "healthy",
+            "timestamp": health_status.timestamp,
+            "checks": health_status.checks
+        }
+    else:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "status": "unhealthy",
+                "timestamp": health_status.timestamp,
+                "checks": health_status.checks,
+                "errors": health_status.errors
+            }
+        )
+```
+
+## Error Handling Patterns
+
+### Custom Exception Hierarchy
+```python
+# exceptions.py
+class FlakerException(Exception):
+    """Base exception for all Flaker application errors."""
+    
+    def __init__(self, message: str, error_code: str = None, details: dict = None):
+        super().__init__(message)
+        self.message = message
+        self.error_code = error_code
+        self.details = details or {}
+
+class ValidationError(FlakerException):
+    """Raised when data validation fails."""
+    pass
+
+class DatabaseError(FlakerException):
+    """Raised when database operations fail."""
+    pass
+
+class ExternalServiceError(FlakerException):
+    """Raised when external service calls fail."""
+    pass
+
+# Usage
+try:
+    validate_user_data(user_data)
+except ValidationError as e:
+    logger.error(f"Validation failed: {e.message}", extra=e.details)
+    raise HTTPException(status_code=422, detail={"error": e.message, "details": e.details})
+```
+
+### Circuit Breaker Pattern
+```python
+# core/circuit_breaker.py
+import asyncio
+from enum import Enum
+from typing import Callable, Any
+
+class CircuitState(Enum):
+    CLOSED = "closed"      # Normal operation
+    OPEN = "open"          # Failing, reject requests
+    HALF_OPEN = "half_open"  # Testing if service recovered
+
+class CircuitBreaker:
+    def __init__(self, failure_threshold: int = 5, recovery_timeout: int = 60):
+        self.failure_threshold = failure_threshold
+        self.recovery_timeout = recovery_timeout
+        self.failure_count = 0
+        self.last_failure_time = None
+        self.state = CircuitState.CLOSED
+    
+    async def call(self, func: Callable, *args, **kwargs) -> Any:
+        """Execute function with circuit breaker protection."""
+        
+        if self.state == CircuitState.OPEN:
+            if self._should_attempt_reset():
+                self.state = CircuitState.HALF_OPEN
+            else:
+                raise Exception("Circuit breaker is OPEN")
+        
+        try:
+            result = await func(*args, **kwargs)
+            self._on_success()
+            return result
+        except Exception as e:
+            self._on_failure()
+            raise
+    
+    def _on_success(self):
+        """Handle successful execution."""
+        self.failure_count = 0
+        self.state = CircuitState.CLOSED
+    
+    def _on_failure(self):
+        """Handle failed execution."""
+        self.failure_count += 1
+        self.last_failure_time = time.time()
+        
+        if self.failure_count >= self.failure_threshold:
+            self.state = CircuitState.OPEN
+    
+    def _should_attempt_reset(self) -> bool:
+        """Check if enough time has passed to attempt reset."""
+        if not self.last_failure_time:
+            return False
+        return time.time() - self.last_failure_time >= self.recovery_timeout
+
+# Usage
+circuit_breaker = CircuitBreaker(failure_threshold=3, recovery_timeout=30)
+
+async def call_external_service():
+    return await circuit_breaker.call(external_service_function, "param")
+```
+
+## Testing Best Practices
+
+### Framework Behavior Understanding
+```python
+# Before implementing test mocks, understand how the framework manages object lifecycles
+# This is especially important for core features like background tasks
+
+class TestFrameworkLifecycle:
+    """Test framework object lifecycle management."""
+    
+    def test_background_task_instance_management(self):
+        """Test that framework creates new instances internally."""
+        
+        # Don't assume object injection will work
+        # Framework may create new instances internally
+        
+        # Instead, mock at the method level
+        with patch('app.services.background_task.BackgroundTask.start') as mock_start:
+            # Test the behavior, not the implementation
+            result = self.app.post("/start-task")
+            assert result.status_code == 200
+            mock_start.assert_called_once()
+    
+    def test_object_state_persistence(self):
+        """Test object state changes and persistence."""
+        
+        # Add detailed logging when debugging test failures
+        logger.info(f"Test object ID: {id(self.test_object)}")
+        logger.info(f"Initial state: {self.test_object.state}")
+        
+        # Perform action
+        self.test_object.perform_action()
+        
+        logger.info(f"Final state: {self.test_object.state}")
+        
+        # Verify behavior, not implementation details
+        assert self.test_object.state == "expected_state"
+```
+
+### Test Verification Strategies
+```python
+# Design tests to verify behavior rather than implementation details
+# Make them resilient to framework internals
+
+def test_user_creation_behavior():
+    """Test user creation behavior, not implementation."""
+    
+    # Arrange
+    user_data = {"name": "Test User", "email": "test@example.com"}
+    
+    # Act
+    response = client.post("/users", json=user_data)
+    
+    # Assert - verify behavior, not implementation
+    assert response.status_code == 201
+    assert "id" in response.json()
+    
+    # Don't test internal implementation details
+    # Test that the user was actually created
+    user_id = response.json()["id"]
+    user_response = client.get(f"/users/{user_id}")
+    assert user_response.status_code == 200
+    assert user_response.json()["name"] == user_data["name"]
+```
+
+## Know Your Audience
+
+### AI-Human Collaboration
+- You are talking to a human who can do certain tasks that you can't
+- Don't overstate your confidence in root-causing an issue
+- ALWAYS test things yourself before asking the human to look
+- Don't ask humans to check things you can verify programmatically
+- Provide specific, actionable information when asking for help
+
+### Effective Communication
+```python
+# When asking for human help, be specific:
+logger.info("Need human assistance:")
+logger.info("- What I've tried: [list attempts]")
+logger.info("- What I can't do: [specific limitations]")
+logger.info("- What I need: [specific request]")
+logger.info("- Context: [relevant details]")
+```
