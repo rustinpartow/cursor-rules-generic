@@ -16,38 +16,35 @@ Cursor rules are configuration files that guide AI assistants (like Claude) in u
 
 ### Core Rules
 - **`universal-coding-standards.mdc`** - Fundamental coding principles and best practices
-- **`project-structure.mdc`** - Common project organization patterns
 - **`testing-strategies.mdc`** - Testing best practices and frameworks
 - **`error-handling.mdc`** - Error handling and logging standards
-- **`performance-considerations.mdc`** - Performance and scalability guidelines
+- **`testing-advanced-patterns.mdc`** - Advanced testing and debugging techniques
 
 ### Language-Specific Rules
 - **`python-standards.mdc`** - Python-specific coding standards
-- **`javascript-standards.mdc`** - JavaScript/TypeScript standards
-- **`web-development.mdc`** - Frontend and web development patterns
+- **`python-advanced-patterns.mdc`** - Advanced Python development patterns
 
-### Development Workflow Rules
-- **`ai-collaboration.mdc`** - Guidelines for effective AI-human collaboration
-- **`documentation.mdc`** - Documentation standards and practices
+### Project-Specific Reference
+- **`flaker-backend-patterns.mdc`** - Patterns from the Flaker backend. Review and adapt these for similar projects before use.
 
 ## Usage Examples
 
 ### Basic Setup
+From the root of this repository, set `PROJECT_DIR` to the absolute path of your existing project, then run:
+
 ```bash
-# Create .cursor/rules directory in your project
-mkdir -p .cursor/rules
+PROJECT_DIR=/absolute/path/to/your/project
+mkdir -p "$PROJECT_DIR/.cursor/rules"
 
 # Copy the rules you need
-cp rules/universal-coding-standards.mdc .cursor/rules/
-cp rules/python-standards.mdc .cursor/rules/
+cp rules/universal-coding-standards.mdc "$PROJECT_DIR/.cursor/rules/"
+cp rules/python-standards.mdc "$PROJECT_DIR/.cursor/rules/"
 ```
 
+Replace the example path before running the commands. See [Quick Start](QUICK_START.md) for choosing and enabling rules.
+
 ### Customization
-Each rule file includes placeholders and examples that you can customize:
-- Replace `{{PROJECT_NAME}}` with your actual project name
-- Adjust language versions and frameworks
-- Modify project structure to match your architecture
-- Add project-specific conventions
+Review each copied file and adjust its examples, versions, and conventions to match your project.
 
 ## Rule Structure
 
