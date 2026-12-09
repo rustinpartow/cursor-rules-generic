@@ -4,35 +4,33 @@ Get up and running with Universal Cursor Rules in under 5 minutes!
 
 ## 🚀 Step 1: Copy Rules to Your Project
 
-Create the `.cursor/rules` directory in your project and copy the rules you need:
+From the root of this repository, set `PROJECT_DIR` to the absolute path of your existing project and copy the rules you need. Replace the example path before running the commands:
 
 ```bash
-# Create the directory
-mkdir -p .cursor/rules
+PROJECT_DIR=/absolute/path/to/your/project
+mkdir -p "$PROJECT_DIR/.cursor/rules"
 
 # Copy specific rules (choose what you need)
-cp rules/universal-coding-standards.mdc .cursor/rules/
-cp rules/python-standards.mdc .cursor/rules/
-cp rules/testing-strategies.mdc .cursor/rules/
-cp rules/error-handling.mdc .cursor/rules/
+cp rules/universal-coding-standards.mdc "$PROJECT_DIR/.cursor/rules/"
+cp rules/python-standards.mdc "$PROJECT_DIR/.cursor/rules/"
+cp rules/testing-strategies.mdc "$PROJECT_DIR/.cursor/rules/"
+cp rules/error-handling.mdc "$PROJECT_DIR/.cursor/rules/"
 ```
 
 ## 🎯 Step 2: Choose Your Rules
 
 ### Essential Rules (Start Here)
 - **`universal-coding-standards.mdc`** - Core coding principles
-- **`project-structure.mdc`** - Project organization patterns
 - **`testing-strategies.mdc`** - Testing best practices
+- **`error-handling.mdc`** - Error handling patterns
+- **`testing-advanced-patterns.mdc`** - Advanced testing and debugging techniques
 
 ### Language-Specific Rules
 - **`python-standards.mdc`** - Python development
-- **`javascript-standards.mdc`** - JavaScript/TypeScript
-- **`web-development.mdc`** - Frontend and web apps
+- **`python-advanced-patterns.mdc`** - Advanced Python development patterns
 
-### Specialized Rules
-- **`error-handling.mdc`** - Error handling patterns
-- **`performance-considerations.mdc`** - Performance optimization
-- **`ai-collaboration.mdc`** - Working with AI assistants
+### Project-Specific Reference
+- **`flaker-backend-patterns.mdc`** - Patterns from the Flaker backend. Review and adapt these for similar projects before use.
 
 ## ⚙️ Step 3: Customize for Your Project
 
@@ -50,13 +48,15 @@ class Settings(BaseSettings):
 
 1. Open your project in Cursor
 2. Start a conversation with the AI
-3. The AI will now follow your custom rules!
+3. Attach a rule to the conversation, or enable it as described below.
+
+The supplied rules use `alwaysApply: false`, so copying them alone does not make them active in every conversation.
 
 ## 📝 Example Usage
 
 **You**: "Help me create a new API endpoint"
 
-**AI**: *Now follows your rules for:*
+**AI**: *Can use the attached or enabled rules for:*
 - Project structure conventions
 - Coding standards
 - Error handling patterns
@@ -79,7 +79,7 @@ alwaysApply: true
 Create custom rules for your project:
 
 ```bash
-# Create your own rule
+# Run from the project root to create your own rule
 touch .cursor/rules/my-project-rules.mdc
 ```
 
